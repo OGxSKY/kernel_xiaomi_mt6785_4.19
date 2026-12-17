@@ -1,0 +1,15 @@
+Spark 4.19 BakaSU-SUSFS - Credits & Upstream Authors
+====================================================
+
+- Kernel Base (begonia / MT6785 Linux 4.19.325-cip137-st21) & Feature Reference (PoWeR):
+  Saikrishna1504 (https://github.com/Saikrishna1504/kernel_xiaomi_mt6785_4.19)
+- Root (BakaSU):
+  Baka-SU (https://github.com/Baka-SU/BakaSU)
+- KernelSU Foundation:
+  tiann & contributors (https://github.com/tiann/KernelSU)
+- SUSFS v2.4.0:
+  simonpunk (https://gitlab.com/simonpunk/susfs4ksu)
+- AnyKernel3:
+  osm0sis (https://github.com/osm0sis/AnyKernel3)
+- Spark 4.19 BakaSU-SUSFS Integration & Packaging:
+  OGxSKY (https://github.com/OGxSKY/kernel_xiaomi_mt6785_4.19)
