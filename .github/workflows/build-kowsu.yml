@@ -52,8 +52,42 @@ jobs:
           # Pull in KoWSU directly (fresh checkout, no cleanup needed)
           curl -LSs "https://raw.githubusercontent.com/KOWX712/KernelSU/master/kernel/setup.sh" | bash -s master
 
-          # Fix MODULE_IMPORT_NS error on Linux 4.19 (introduced in 5.4)
+          # Fix 1: MODULE_IMPORT_NS error on Linux 4.19 (introduced in 5.4)
           sed -i 's/^MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);/#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0)\nMODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);\n#endif/' KernelSU/kernel/core/init.c
+
+          # Fix 2: Guard iopoll (Linux 5.1+) and remap_file_range (Linux 4.20+) in file_wrapper.c
+          python3 - << 'PY'
+          with open("KernelSU/kernel/infra/file_wrapper.c", "r") as f:
+              code = f.read()
+
+          code = code.replace(
+              "p->ops.iopoll = fp->f_op->iopoll ? ksu_wrapper_iopoll : NULL;",
+              "#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 1, 0)\n    p->ops.iopoll = fp->f_op->iopoll ? ksu_wrapper_iopoll : NULL;\n#endif"
+          )
+
+          code = code.replace(
+              "p->ops.remap_file_range = fp->f_op->remap_file_range ? ksu_wrapper_remap_file_range : NULL;",
+              "#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 20, 0)\n    p->ops.remap_file_range = fp->f_op->remap_file_range ? ksu_wrapper_remap_file_range : NULL;\n#endif"
+          )
+
+          code = code.replace(
+              "return orig->f_op->iopoll(kiocb, spin);",
+              "#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 1, 0)\n    return orig->f_op->iopoll(kiocb, spin);\n#else\n    return -EOPNOTSUPP;\n#endif"
+          )
+
+          code = code.replace(
+              "if (remap_flags & REMAP_FILE_DEDUP) {",
+              "#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 20, 0)\n    if (remap_flags & REMAP_FILE_DEDUP) {"
+          )
+
+          code = code.replace(
+              "return orig->f_op->remap_file_range(orig, pos_in, file_out, pos_out, len, remap_flags);\n    }",
+              "return orig->f_op->remap_file_range(orig, pos_in, file_out, pos_out, len, remap_flags);\n    }\n#else\n    return -EOPNOTSUPP;\n#endif"
+          )
+
+          with open("KernelSU/kernel/infra/file_wrapper.c", "w") as f:
+              f.write(code)
+          PY
 
           # Append KoWSU options to the begonia config fragment
           FRAGMENT="arch/arm64/configs/${{ github.event.inputs.config_fragment }}"
