@@ -138,6 +138,9 @@ jobs:
               f.write(code)
           PY
 
+          # Fix 6: Guard seccomp.filter_count on Linux 4.19 (introduced in 5.9)
+          sed -i 's/atomic_set(&current->seccomp.filter_count, 0);/#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 9, 0)\n    atomic_set(\&current->seccomp.filter_count, 0);\n#endif/' KernelSU/kernel/policy/app_profile.c
+
           # Append KoWSU options to the begonia config fragment
           FRAGMENT="arch/arm64/configs/${{ github.event.inputs.config_fragment }}"
           if [ ! -f "$FRAGMENT" ]; then
