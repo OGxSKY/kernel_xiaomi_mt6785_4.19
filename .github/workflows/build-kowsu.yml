@@ -52,6 +52,9 @@ jobs:
           # Pull in KoWSU directly (fresh checkout, no cleanup needed)
           curl -LSs "https://raw.githubusercontent.com/KOWX712/KernelSU/master/kernel/setup.sh" | bash -s master
 
+          # Fix MODULE_IMPORT_NS error on Linux 4.19 (introduced in 5.4)
+          sed -i 's/^MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);/#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0)\nMODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);\n#endif/' KernelSU/kernel/core/init.c
+
           # Append KoWSU options to the begonia config fragment
           FRAGMENT="arch/arm64/configs/${{ github.event.inputs.config_fragment }}"
           if [ ! -f "$FRAGMENT" ]; then
