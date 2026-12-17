@@ -1,0 +1,102 @@
+name: Build begonia 4.19 with BakaSU
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Kernel branch to build"
+        required: true
+        default: "lineage-23.2"
+      base_defconfig:
+        description: "Base defconfig in arch/arm64/configs/"
+        required: true
+        default: "k85v1_64_k419_defconfig"
+      config_fragment:
+        description: "Vendor config fragment in arch/arm64/configs/"
+        required: true
+        default: "vendor/begonia.config"
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Maximize disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential ccache curl flex git libelf-dev \
+            libncurses-dev libssl-dev libxml2 lzop python3 rsync schedtool zip zlib1g-dev
+
+      - name: Checkout kernel source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.branch }}
+          path: kernel
+          fetch-depth: 1
+
+      - name: Download Clang toolchain (ZyC Clang)
+        run: |
+          mkdir -p clang
+          curl -LSs "https://github.com/ZyCromerZ/Clang/releases/download/19.0.0git-20240715-release/Clang-19.0.0git-20240715.tar.gz" -o clang.tar.gz
+          tar -xf clang.tar.gz -C clang
+          rm clang.tar.gz
+
+      - name: Integrate BakaSU (Baka-SU/BakaSU)
+        working-directory: kernel
+        run: |
+          # Pull in BakaSU directly
+          curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash -s main
+
+          # Append KernelSU / BakaSU options to the begonia config fragment
+          FRAGMENT="arch/arm64/configs/${{ github.event.inputs.config_fragment }}"
+          if [ ! -f "$FRAGMENT" ]; then
+            echo "Fragment $FRAGMENT not found! Available files in vendor/:"
+            ls -la arch/arm64/configs/vendor/
+            exit 1
+          fi
+
+          cat << 'EOF' >> "$FRAGMENT"
+          CONFIG_KSU=y
+          CONFIG_KPROBES=y
+          CONFIG_HAVE_KPROBES=y
+          CONFIG_KPROBE_EVENTS=y
+          CONFIG_KALLSYMS=y
+          CONFIG_KALLSYMS_ALL=y
+          EOF
+
+      - name: Compile kernel
+        working-directory: kernel
+        run: |
+          export PATH="$PWD/../clang/bin:$PATH"
+          export ARCH=arm64
+          export SUBARCH=arm64
+
+          # Generate .config from base defconfig + begonia fragment
+          make O=out "${{ github.event.inputs.base_defconfig }}" "${{ github.event.inputs.config_fragment }}"
+
+          # Compile
+          make -j$(nproc --all) O=out \
+            CC=clang \
+            LD=ld.lld \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            LLVM=1 \
+            LLVM_IAS=1
+
+      - name: Package Image.gz
+        run: |
+          mkdir -p out_pkg
+          cp kernel/out/arch/arm64/boot/Image.gz out_pkg/
+          cp kernel/out/arch/arm64/boot/dtb out_pkg/ || true
+          cp kernel/out/arch/arm64/boot/dtbo.img out_pkg/ || true
+
+      - name: Upload built kernel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: begonia-4.19-bakasu-image
+          path: out_pkg/
