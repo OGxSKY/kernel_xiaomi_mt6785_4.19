@@ -73,6 +73,10 @@
 #include <asm/io.h>
 #include <asm/unistd.h>
 
+#if defined(CONFIG_KSU_MANUAL_HOOK) && !defined(CONFIG_KSU_MANUAL_HOOK_AUTO_SETUID_HOOK)
+extern int ksu_handle_setresuid(uid_t ruid, uid_t euid, uid_t suid);
+#endif
+
 #include "uid16.h"
 
 #ifndef SET_UNALIGN_CTL
@@ -680,6 +684,10 @@ long __sys_setresuid(uid_t ruid, uid_t euid, uid_t suid)
 	retval = security_task_fix_setuid(new, old, LSM_SETID_RES);
 	if (retval < 0)
 		goto error;
+
+#if defined(CONFIG_KSU_MANUAL_HOOK) && !defined(CONFIG_KSU_MANUAL_HOOK_AUTO_SETUID_HOOK)
+	ksu_handle_setresuid(ruid, euid, suid);
+#endif
 
 	return commit_creds(new);
 

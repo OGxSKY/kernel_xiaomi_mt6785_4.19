@@ -11,10 +11,11 @@ on:
         description: "Baka-SU/BakaSU branch, tag, or commit"
         required: true
         default: "main"
-      clang_version:
-        description: "AOSP Clang prebuilt version"
-        required: true
-        default: "clang-r547379"
+      enable_ksu:
+        description: "Integrate and enable BakaSU (set false for stock baseline)"
+        type: boolean
+        required: false
+        default: true
       create_release:
         description: "Publish GitHub Release with AnyKernel3 zip & Manager APK"
         type: boolean
@@ -26,7 +27,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     steps:
       - name: Maximize Build Space
         run: |
@@ -37,9 +38,18 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            bc bison build-essential ccache curl flex git kmod \
+            bc bison build-essential ccache curl flex git kmod cpio \
             libelf-dev libssl-dev python3 python-is-python3 rsync \
-            unzip zip zstd
+            unzip zip zstd \
+            clang-14 lld-14 llvm-14 \
+            gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu gcc-arm-linux-gnueabi
+          sudo ln -sf /usr/bin/clang-14 /usr/local/bin/clang
+          sudo ln -sf /usr/bin/ld.lld-14 /usr/local/bin/ld.lld
+          sudo ln -sf /usr/bin/llvm-ar-14 /usr/local/bin/llvm-ar
+          sudo ln -sf /usr/bin/llvm-nm-14 /usr/local/bin/llvm-nm
+          sudo ln -sf /usr/bin/llvm-objcopy-14 /usr/local/bin/llvm-objcopy
+          sudo ln -sf /usr/bin/llvm-objdump-14 /usr/local/bin/llvm-objdump
+          sudo ln -sf /usr/bin/llvm-strip-14 /usr/local/bin/llvm-strip
 
       - name: Checkout Kernel Source
         uses: actions/checkout@v4
@@ -47,32 +57,14 @@ jobs:
           path: kernel
           fetch-depth: 1
 
-      - name: Cache AOSP Clang Toolchain
-        id: cache-clang
-        uses: actions/cache@v4
-        with:
-          path: clang
-          key: aosp-clang-${{ inputs.clang_version }}
-
-      - name: Setup AOSP Clang Toolchain
-        if: steps.cache-clang.outputs.cache-hit != 'true'
-        env:
-          CLANG_VERSION: ${{ inputs.clang_version }}
-        run: |
-          mkdir -p clang
-          curl -fLSs \
-            "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/${CLANG_VERSION}.tar.gz" \
-            -o clang.tar.gz
-          tar -xzf clang.tar.gz -C clang
-          rm -f clang.tar.gz
-
       - name: Verify Toolchain
         run: |
-          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
-          clang --version
-          ld.lld --version
+          clang-14 --version
+          ld.lld-14 --version
+          aarch64-linux-gnu-as --version | head -n 1
 
       - name: Integrate BakaSU
+        if: inputs.enable_ksu
         working-directory: kernel
         env:
           BAKASU_REF: ${{ inputs.bakasu_ref }}
@@ -84,39 +76,67 @@ jobs:
         working-directory: kernel
         env:
           DEFCONFIG_INPUT: ${{ inputs.defconfig }}
+          ENABLE_KSU: ${{ inputs.enable_ksu }}
         run: |
-          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           read -r -a DEFCONFIGS <<< "$DEFCONFIG_INPUT"
-          make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 "${DEFCONFIGS[@]}"
-          ./scripts/config --file out/.config \
-            -e KSU \
-            -d KSU_TRACEPOINT_HOOK \
-            -d KSU_SUSFS \
-            -e KSU_MANUAL_HOOK \
-            -e KSU_MULTI_MANAGER_SUPPORT \
-            -e KSU_MANUAL_HOOK_AUTO_SETUID_HOOK \
-            -e KSU_MANUAL_HOOK_AUTO_INITRC_HOOK \
-            -e KSU_MANUAL_HOOK_AUTO_INPUT_HOOK
-          make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 olddefconfig
-          grep -E '^CONFIG_KSU' out/.config
+          make O=out ARCH=arm64 \
+            CC=clang-14 LD=ld.lld-14 AR=llvm-ar-14 NM=llvm-nm-14 \
+            OBJCOPY=llvm-objcopy-14 OBJDUMP=llvm-objdump-14 STRIP=llvm-strip-14 \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_COMPAT=arm-linux-gnueabi- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            LLVM_IAS=0 \
+            "${DEFCONFIGS[@]}"
+          if [ "$ENABLE_KSU" = "true" ]; then
+            ./scripts/config --file out/.config \
+              -e KSU \
+              -d KSU_TRACEPOINT_HOOK \
+              -d KSU_SUSFS \
+              -e KSU_MANUAL_HOOK \
+              -e KSU_MULTI_MANAGER_SUPPORT \
+              -d KSU_MANUAL_HOOK_AUTO_SETUID_HOOK \
+              -d KSU_MANUAL_HOOK_AUTO_INITRC_HOOK \
+              -d KSU_MANUAL_HOOK_AUTO_INPUT_HOOK
+          else
+            ./scripts/config --file out/.config -d KSU
+          fi
+          make O=out ARCH=arm64 \
+            CC=clang-14 LD=ld.lld-14 AR=llvm-ar-14 NM=llvm-nm-14 \
+            OBJCOPY=llvm-objcopy-14 OBJDUMP=llvm-objdump-14 STRIP=llvm-strip-14 \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_COMPAT=arm-linux-gnueabi- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            LLVM_IAS=0 \
+            olddefconfig
+          grep -E '^CONFIG_(KSU|LTO|THINLTO|MACH_MT6785|PSI|F2FS|SECURITY_SELINUX)' out/.config || true
           grep -q '^CONFIG_MACH_MT6785=y$' out/.config
-          grep -q '^CONFIG_KSU=y$' out/.config
-          grep -q '^CONFIG_KSU_MANUAL_HOOK=y$' out/.config
-          grep -q '^CONFIG_KSU_MULTI_MANAGER_SUPPORT=y$' out/.config
+          if [ "$ENABLE_KSU" = "true" ]; then
+            grep -q '^CONFIG_KSU=y$' out/.config
+            grep -q '^CONFIG_KSU_MANUAL_HOOK=y$' out/.config
+            grep -q '^CONFIG_KSU_MULTI_MANAGER_SUPPORT=y$' out/.config
+          fi
 
       - name: Build Kernel
         working-directory: kernel
         run: |
-          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           make -j"$(nproc --all)" O=out \
             ARCH=arm64 \
-            CC=clang \
+            CC=clang-14 \
+            LD=ld.lld-14 \
+            AR=llvm-ar-14 \
+            NM=llvm-nm-14 \
+            OBJCOPY=llvm-objcopy-14 \
+            OBJDUMP=llvm-objdump-14 \
+            STRIP=llvm-strip-14 \
             CLANG_TRIPLE=aarch64-linux-gnu- \
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_COMPAT=arm-linux-gnueabi- \
-            LLVM=1 \
-            LLVM_IAS=1
-          ls -lh out/arch/arm64/boot/Image.gz-dtb out/arch/arm64/boot/Image.gz
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            LLVM_IAS=0 \
+            Image.gz-dtb dtbs
+          ls -lh out/arch/arm64/boot/Image.gz-dtb out/arch/arm64/boot/Image.gz out/arch/arm64/boot/dts/mediatek/mt6785.dtb out/arch/arm64/boot/dts/mediatek/begonia.dtbo
 
       - name: Package AnyKernel3 Zip
         id: package
@@ -125,12 +145,18 @@ jobs:
           SHORT_SHA="${GITHUB_SHA::7}"
           DATE_TAG="$(date -u +%Y%m%d-%H%M)"
           ZIP_NAME="PoWeR-begonia-4.19-BakaSU-${DATE_TAG}-${SHORT_SHA}.zip"
+          if [ "${{ inputs.enable_ksu }}" != "true" ]; then
+            ZIP_NAME="PoWeR-begonia-4.19-stock-${DATE_TAG}-${SHORT_SHA}.zip"
+          fi
 
           git clone --depth=1 https://github.com/Saikrishna1504/AnyKernel.git AnyKernel3
           sed -i 's/kernel.string=.*/kernel.string=PoWeR + BakaSU for begonia\/begoniain/' AnyKernel3/anykernel.sh
           cp kernel/out/arch/arm64/boot/Image.gz-dtb AnyKernel3/Image.gz-dtb
+          cp kernel/out/arch/arm64/boot/dts/mediatek/mt6785.dtb AnyKernel3/dtb
           cp kernel/out/arch/arm64/boot/Image.gz-dtb dist/
           cp kernel/out/arch/arm64/boot/Image.gz dist/
+          cp kernel/out/arch/arm64/boot/dts/mediatek/mt6785.dtb dist/
+          cp kernel/out/arch/arm64/boot/dts/mediatek/begonia.dtbo dist/
 
           (cd AnyKernel3 && zip -r9 "../dist/${ZIP_NAME}" . -x '*.git*' 'README.md' '*placeholder')
           echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
@@ -210,6 +236,8 @@ jobs:
           gh release create "$TAG" \
             "$ZIP_PATH" \
             dist/Image.gz-dtb \
+            dist/mt6785.dtb \
+            dist/begonia.dtbo \
             dist/manager/*.apk \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
