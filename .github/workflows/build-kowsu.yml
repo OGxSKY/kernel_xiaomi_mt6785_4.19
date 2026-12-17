@@ -1,64 +1,9 @@
-name: Build begonia 4.19 with KoWSU
-
-on:
-  workflow_dispatch:
-    inputs:
-      branch:
-        description: "Kernel branch to build"
-        required: true
-        default: "lineage-23.2"
-      defconfig:
-        description: "Defconfig name in arch/arm64/configs/"
-        required: true
-        default: "begonia_defconfig"
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Maximize disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
-          df -h
-
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            bc bison build-essential ccache curl flex git libelf-dev \
-            libncurses-dev libssl-dev lzop python3 rsync schedtool zip zlib1g-dev
-
-      - name: Checkout kernel source
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.inputs.branch }}
-          path: kernel
-          fetch-depth: 1
-
-      - name: Download Clang toolchain (ZyC Clang)
-        run: |
-          mkdir -p clang
-          curl -LSs "https://github.com/ZyCromerZ/Clang/releases/download/19.0.0git-20240715-release/Clang-19.0.0git-20240715.tar.gz" -o clang.tar.gz
-          tar -xf clang.tar.gz -C clang
-          rm clang.tar.gz
-
-      - name: Integrate KoWSU (KOWX712/KernelSU)
+- name: Integrate KoWSU (KOWX712/KernelSU)
         working-directory: kernel
         run: |
-          # Remove any existing KernelSU/KSUN/KazeSU leftovers
-          curl -LSs "https://raw.githubusercontent.com/KOWX712/KernelSU/master/kernel/setup.sh" | bash -s --cleanup || true
-
-          # Pull in KoWSU
           curl -LSs "https://raw.githubusercontent.com/KOWX712/KernelSU/master/kernel/setup.sh" | bash -s master
 
-          DEFCONFIG="arch/arm64/configs/${{ github.event.inputs.defconfig }}"
-          if [ ! -f "$DEFCONFIG" ]; then
-            echo "Available defconfigs:"
-            ls arch/arm64/configs/
-            exit 1
-          fi
-
-          cat << 'EOF' >> "$DEFCONFIG"
+          cat << 'EOF' >> "arch/arm64/configs/vendor/begonia.config"
           CONFIG_KSU=y
           CONFIG_KPROBES=y
           CONFIG_HAVE_KPROBES=y
@@ -73,23 +18,13 @@ jobs:
           export PATH="$PWD/../clang/bin:$PATH"
           export ARCH=arm64
           export SUBARCH=arm64
-          make O=out "${{ github.event.inputs.defconfig }}"
+
+          # Use the MT6785 base defconfig, then merge vendor/begonia.config on top
+          make O=out mt6785_defconfig vendor/begonia.config
+
           make -j$(nproc --all) O=out \
             CC=clang \
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
             LLVM=1 \
             LLVM_IAS=1
-
-      - name: Package Image.gz
-        run: |
-          mkdir -p out_pkg
-          cp kernel/out/arch/arm64/boot/Image.gz out_pkg/
-          cp kernel/out/arch/arm64/boot/dtb out_pkg/ || true
-          cp kernel/out/arch/arm64/boot/dtbo.img out_pkg/ || true
-
-      - name: Upload built kernel artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: begonia-4.19-kowsu-image
-          path: out_pkg/
