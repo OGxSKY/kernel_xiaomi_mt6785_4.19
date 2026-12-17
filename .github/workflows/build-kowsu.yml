@@ -89,6 +89,9 @@ jobs:
               f.write(code)
           PY
 
+          # Fix 3: Define SECCOMP_ARCH_NATIVE_NR fallback for Linux 4.19
+          sed -i '1i #ifndef SECCOMP_ARCH_NATIVE_NR\n#define SECCOMP_ARCH_NATIVE_NR NR_syscalls\n#endif' KernelSU/kernel/infra/seccomp_cache.c
+
           # Append KoWSU options to the begonia config fragment
           FRAGMENT="arch/arm64/configs/${{ github.event.inputs.config_fragment }}"
           if [ ! -f "$FRAGMENT" ]; then
