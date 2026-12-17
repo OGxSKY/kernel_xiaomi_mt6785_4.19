@@ -49,7 +49,7 @@ jobs:
       - name: Integrate KoWSU (KOWX712/KernelSU)
         working-directory: kernel
         run: |
-          # Pull in KoWSU directly (fresh checkout, no cleanup needed)
+          # Pull in KoWSU directly
           curl -LSs "https://raw.githubusercontent.com/KOWX712/KernelSU/master/kernel/setup.sh" | bash -s master
 
           # Fix 1: MODULE_IMPORT_NS error on Linux 4.19 (introduced in 5.4)
@@ -64,22 +64,18 @@ jobs:
               "p->ops.iopoll = fp->f_op->iopoll ? ksu_wrapper_iopoll : NULL;",
               "#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 1, 0)\n    p->ops.iopoll = fp->f_op->iopoll ? ksu_wrapper_iopoll : NULL;\n#endif"
           )
-
           code = code.replace(
               "p->ops.remap_file_range = fp->f_op->remap_file_range ? ksu_wrapper_remap_file_range : NULL;",
               "#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 20, 0)\n    p->ops.remap_file_range = fp->f_op->remap_file_range ? ksu_wrapper_remap_file_range : NULL;\n#endif"
           )
-
           code = code.replace(
               "return orig->f_op->iopoll(kiocb, spin);",
               "#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 1, 0)\n    return orig->f_op->iopoll(kiocb, spin);\n#else\n    return -EOPNOTSUPP;\n#endif"
           )
-
           code = code.replace(
               "if (remap_flags & REMAP_FILE_DEDUP) {",
               "#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 20, 0)\n    if (remap_flags & REMAP_FILE_DEDUP) {"
           )
-
           code = code.replace(
               "return orig->f_op->remap_file_range(orig, pos_in, file_out, pos_out, len, remap_flags);\n    }",
               "return orig->f_op->remap_file_range(orig, pos_in, file_out, pos_out, len, remap_flags);\n    }\n#else\n    return -EOPNOTSUPP;\n#endif"
@@ -101,10 +97,8 @@ jobs:
           with open("KernelSU/kernel/manager/pkg_observer.c", "r") as f:
               code = f.read()
 
-          # Replace TWA_RESUME with true for 4.19 task_work_add()
           code = code.replace("TWA_RESUME", "true")
 
-          # Inject legacy handle_event wrapper right before the fsnotify_ops struct
           wrapper = """#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 9, 0)
           static int ksu_handle_event(struct fsnotify_group *group,
                                       struct inode *inode,
@@ -140,6 +134,33 @@ jobs:
 
           # Fix 6: Guard seccomp.filter_count on Linux 4.19 (introduced in 5.9)
           sed -i 's/atomic_set(&current->seccomp.filter_count, 0);/#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 9, 0)\n    atomic_set(\&current->seccomp.filter_count, 0);\n#endif/' KernelSU/kernel/policy/app_profile.c
+
+          # Fix 7: Patch selinux/rules.c for Linux 4.19 (no selinux_state.policy_mutex / struct selinux_policy)
+          python3 - << 'PY'
+          with open("KernelSU/kernel/selinux/rules.c", "r") as f:
+              code = f.read()
+
+          # Guard policy_mutex and selinux_policy blocks for < 5.6
+          code = code.replace(
+              "mutex_lock(&selinux_state.policy_mutex);",
+              "#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 6, 0)\n    mutex_lock(&selinux_state.policy_mutex);\n#else\n    write_lock_irq(&selinux_state.ss->policy_rwlock);\n#endif"
+          )
+          code = code.replace(
+              "mutex_unlock(&selinux_state.policy_mutex);",
+              "#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 6, 0)\n    mutex_unlock(&selinux_state.policy_mutex);\n#else\n    write_unlock_irq(&selinux_state.ss->policy_rwlock);\n#endif"
+          )
+          code = code.replace(
+              "old_pol = rcu_dereference_protected(selinux_state.policy, lockdep_is_held(&selinux_state.policy_mutex));",
+              "#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 6, 0)\n    old_pol = rcu_dereference_protected(selinux_state.policy, lockdep_is_held(&selinux_state.policy_mutex));\n#else\n    old_pol = NULL;\n#endif"
+          )
+          code = code.replace(
+              "rcu_assign_pointer(selinux_state.policy, pol);",
+              "#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 6, 0)\n    rcu_assign_pointer(selinux_state.policy, pol);\n#endif"
+          )
+
+          with open("KernelSU/kernel/selinux/rules.c", "w") as f:
+              f.write(code)
+          PY
 
           # Append KoWSU options to the begonia config fragment
           FRAGMENT="arch/arm64/configs/${{ github.event.inputs.config_fragment }}"
