@@ -97,23 +97,15 @@ jobs:
 
           # Fix 5: Fix TWA_RESUME (5.8+) and fsnotify_ops.handle_inode_event (5.9+) in pkg_observer.c
           python3 - << 'PY'
+          import re
           with open("KernelSU/kernel/manager/pkg_observer.c", "r") as f:
               code = f.read()
 
-          code = code.replace(
-              "task_work_add(current, cb, TWA_RESUME)",
-              "task_work_add(current, cb, true)"
-          )
+          # Replace TWA_RESUME with true for 4.19 task_work_add()
+          code = code.replace("TWA_RESUME", "true")
 
-          old_handler = """static const struct fsnotify_ops ksu_ops = {
-              .handle_inode_event = ksu_handle_inode_event,
-          };"""
-
-          new_handler = """#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 9, 0)
-          static const struct fsnotify_ops ksu_ops = {
-              .handle_inode_event = ksu_handle_inode_event,
-          };
-          #else
+          # Inject legacy handle_event wrapper right before the fsnotify_ops struct
+          wrapper = """#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 9, 0)
           static int ksu_handle_event(struct fsnotify_group *group,
                                       struct inode *inode,
                                       u32 mask, const void *data, int data_type,
@@ -127,13 +119,20 @@ jobs:
               qname.len = strlen(file_name);
               return ksu_handle_inode_event(NULL, mask, inode, NULL, &qname, cookie);
           }
+          #endif
 
-          static const struct fsnotify_ops ksu_ops = {
-              .handle_event = ksu_handle_event,
-          };
-          #endif"""
-
-          code = code.replace(old_handler, new_handler)
+          """
+          code = re.sub(
+              r'(\.handle_inode_event\s*=\s*ksu_handle_inode_event\s*,)',
+              r'#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 9, 0)\n    \1\n#else\n    .handle_event = ksu_handle_event,\n#endif',
+              code
+          )
+          code = re.sub(
+              r'(static\s+const\s+struct\s+fsnotify_ops\s+)',
+              wrapper + r'\1',
+              code,
+              count=1
+          )
 
           with open("KernelSU/kernel/manager/pkg_observer.c", "w") as f:
               f.write(code)
