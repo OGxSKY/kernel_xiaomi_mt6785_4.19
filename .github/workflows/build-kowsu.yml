@@ -156,6 +156,26 @@ jobs:
               f.write(stub + code + "\n#endif\n")
           PY
 
+          # Fix 8: Stub out Linux 5.x policydb API in selinux/sepolicy.c for 4.19
+          python3 - << 'PY'
+          stub = """#include <linux/version.h>
+          #if LINUX_VERSION_CODE < KERNEL_VERSION(5, 6, 0)
+          #include <linux/types.h>
+          #include "sepolicy.h"
+
+          struct selinux_policy *ksu_dup_sepolicy(struct selinux_policy *old_pol)
+          {
+              return NULL;
+          }
+          #else
+          """
+          with open("KernelSU/kernel/selinux/sepolicy.c", "r") as f:
+              code = f.read()
+
+          with open("KernelSU/kernel/selinux/sepolicy.c", "w") as f:
+              f.write(stub + code + "\n#endif\n")
+          PY
+
           # Append KoWSU options to the begonia config fragment
           FRAGMENT="arch/arm64/configs/${{ github.event.inputs.config_fragment }}"
           if [ ! -f "$FRAGMENT" ]; then
