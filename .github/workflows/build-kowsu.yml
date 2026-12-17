@@ -92,6 +92,9 @@ jobs:
           # Fix 3: Define SECCOMP_ARCH_NATIVE_NR fallback for Linux 4.19
           sed -i '1i #ifndef SECCOMP_ARCH_NATIVE_NR\n#define SECCOMP_ARCH_NATIVE_NR NR_syscalls\n#endif' KernelSU/kernel/infra/seccomp_cache.c
 
+          # Fix 4: Guard missing <uapi/linux/mount.h> on Linux 4.19 (split out in 5.2)
+          sed -i 's|#include <uapi/linux/mount.h>|#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 2, 0)\n#include <uapi/linux/mount.h>\n#endif|' KernelSU/kernel/infra/su_mount_ns.c
+
           # Append KoWSU options to the begonia config fragment
           FRAGMENT="arch/arm64/configs/${{ github.event.inputs.config_fragment }}"
           if [ ! -f "$FRAGMENT" ]; then
