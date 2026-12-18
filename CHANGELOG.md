@@ -39,4 +39,4 @@ Based on `Saikrishna1504/kernel_xiaomi_mt6785_4.19` (`lineage-23.2`, Linux `4.19
 ## 3. Config, Branding & Packaging
 - Added `arch/arm64/configs/spark.config` merged on top of `k85v1_64_k419_defconfig` and `vendor/begonia.config`, setting `CONFIG_LOCALVERSION="-Spark"` (`4.19.325-cip137-st21-Spark`) and all PoWeR scheduler, memory, crypto, networking, WireGuard, IP_SET, F2FS, exFAT, EROFS, OverlayFS, and IKCONFIG options.
 - Added `anykernel/anykernel.sh` (based on `osm0sis/AnyKernel3` with `PATCH_VBMETA_FLAG=auto`, `IS_SLOT_DEVICE=0`, `RAMDISK_COMPRESSION=auto`, `BLOCK=/dev/block/platform/bootdevice/by-name/boot`, and Timjosten crDroid/Evolution `initcall_blacklist` handling) and `anykernel/CREDITS`.
-- Added `.github/workflows/build-spark.yml` using Clang 18 + LLD (`LLVM=1 LLVM_IAS=1`) and `aarch64-linux-gnu-` / `arm-linux-gnueabi-`.
+- Added `.github/workflows/build-spark.yml` using TheRagingBeast TRB Clang 17 (`varunhardgamer/trb_clang`, branch `17`) + LLD (`LLVM=1 LLVM_IAS=1`) and `aarch64-linux-gnu-` / `arm-linux-gnueabi-`.
