@@ -6,7 +6,7 @@ Based on `Saikrishna1504/kernel_xiaomi_mt6785_4.19` (`lineage-23.2`, Linux `4.19
 - **BakaSU (`Baka-SU/BakaSU`)**: Imported as the `KernelSU` submodule (commit `963810b7a14406599ced98b8d64107921b01a951`) and linked at `drivers/kernelsu -> ../KernelSU/kernel`, hooked in `drivers/Makefile` and `drivers/Kconfig`.
 - **Previous Manual Hook Cleanup**: Reverted the prior `CONFIG_KSU_MANUAL_HOOK` edits in `drivers/input/input.c`, `fs/exec.c`, `fs/open.c`, `fs/read_write.c`, `fs/stat.c`, `kernel/reboot.c`, and `kernel/sys.c` so `BakaSU` SUSFS inline mode (`CONFIG_KSU_SUSFS=y`) complies with `KernelSU/kernel/tools/inline_hook_check.mk`.
 - **SUSFS v2.4.0 Backport (`simonpunk/susfs4ksu`, `gki-android12-5.10` branch)**:
-  - Imported `fs/susfs.c`, `include/linux/susfs.h`, and `include/linux/susfs_def.h`.
+  - Imported `fs/susfs.c`, `include/linux/susfs.h`, and `include/linux/susfs_def.h` (added `<linux/cred.h>` and `<linux/thread_info.h>` to `susfs_def.h` for 4.19 `current_uid()` and thread flag helpers).
   - Applied `50_add_susfs_in_gki-android12-5.10.patch` and resolved all Linux 4.19 rejects by hand:
     - `fs/Makefile`: added `obj-$(CONFIG_KSU_SUSFS) += susfs.o`.
     - `fs/exec.c`: adapted SUSFS `ksu_handle_execveat`, `ksu_handle_execveat_sucompat`, `ksu_handle_post_execveat_sucompat`, and preinit hooks (`ksu_setup_preinit_file`, `ksu_preinit_handle_post_execveat`) to 4.19's `__do_execve_file(..., struct file *file)` layout and resource-cleanup error path.
