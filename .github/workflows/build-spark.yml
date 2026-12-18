@@ -155,6 +155,15 @@ jobs:
             'CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y' \
             'CONFIG_KPROBES=y' \
             'CONFIG_OVERLAY_FS=y' \
+            'CONFIG_NOMOUNT=y' \
+            'CONFIG_SYSVIPC=y' \
+            'CONFIG_IPC_NS=y' \
+            'CONFIG_PID_NS=y' \
+            'CONFIG_USER_NS=y' \
+            'CONFIG_DEVTMPFS=y' \
+            'CONFIG_CGROUP_DEVICE=y' \
+            'CONFIG_CGROUP_PIDS=y' \
+            'CONFIG_MACVLAN=y' \
             'CONFIG_LTO_CLANG=y' \
             'CONFIG_IKCONFIG=y' \
             'CONFIG_IKCONFIG_PROC=y'; do
