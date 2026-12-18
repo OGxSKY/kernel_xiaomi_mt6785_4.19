@@ -31,16 +31,12 @@ jobs:
             bc bison build-essential ccache curl flex git kmod cpio \
             libelf-dev libssl-dev python3 python-is-python3 rsync \
             unzip zip zstd \
+            clang-18 lld-18 llvm-18 \
             gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu \
             gcc-arm-linux-gnueabi binutils-arm-linux-gnueabi
-
-      - name: Install TRB Clang 17 Toolchain
-        run: |
-          git clone --depth=1 --single-branch -b 17 https://gitlab.com/varunhardgamer/trb_clang.git "$GITHUB_WORKSPACE/trb_clang"
-          echo "$GITHUB_WORKSPACE/trb_clang/bin" >> "$GITHUB_PATH"
-          echo "LD_LIBRARY_PATH=$GITHUB_WORKSPACE/trb_clang/lib:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
-          "$GITHUB_WORKSPACE/trb_clang/bin/clang" --version
-          "$GITHUB_WORKSPACE/trb_clang/bin/ld.lld" --version
+          for tool in clang clang++ ld.lld llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-readelf llvm-size llvm-strip; do
+            sudo ln -sf "/usr/bin/${tool}-18" "/usr/local/bin/${tool}"
+          done
 
       - name: Checkout Kernel Source
         uses: actions/checkout@v4
@@ -54,7 +50,7 @@ jobs:
         run: |
           git -C KernelSU fetch --unshallow || true
           which clang ld.lld
-          clang --version | grep -qi "TheRagingBeast\|17\.0\.0"
+          clang --version | grep -q "clang version 18\."
           clang --version
           ld.lld --version
           aarch64-linux-gnu-as --version | head -n 1
@@ -124,6 +120,47 @@ jobs:
           echo "date_tag=${DATE_TAG}" >> "$GITHUB_OUTPUT"
           echo "ksu_version=${KSU_VERSION_STR}" >> "$GITHUB_OUTPUT"
           ls -lh dist
+
+      - name: Verify Build Outputs
+        run: |
+          echo "=== KSU / SUSFS Compiler Warnings ==="
+          grep -iE '(ksu|kernelsu|susfs).*warning:|warning:.*(ksu|kernelsu|susfs)' kernel/build.log || echo "No KSU/SUSFS warnings found."
+
+          gzip -dc kernel/out/arch/arm64/boot/Image.gz > /tmp/Image
+          strings /tmp/Image | grep -m1 -E 'Linux version .*-Spark'
+          strings /tmp/Image | grep -m1 -i 'susfs'
+          strings /tmp/Image | grep -m1 -i 'KernelSU\|BakaSU'
+
+          kernel/scripts/extract-ikconfig /tmp/Image > dist/extracted-ikconfig.txt
+          for cfg in \
+            'CONFIG_LOCALVERSION="-Spark"' \
+            'CONFIG_KSU=y' \
+            'CONFIG_KSU_SUSFS=y' \
+            'CONFIG_KSU_SUSFS_SUS_PATH=y' \
+            'CONFIG_KSU_SUSFS_SUS_MOUNT=y' \
+            'CONFIG_KSU_SUSFS_SUS_KSTAT=y' \
+            'CONFIG_KSU_SUSFS_SPOOF_UNAME=y' \
+            'CONFIG_KSU_SUSFS_ENABLE_LOG=y' \
+            'CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y' \
+            'CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y' \
+            'CONFIG_KSU_SUSFS_OPEN_REDIRECT=y' \
+            'CONFIG_KSU_SUSFS_SUS_MAP=y' \
+            'CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y' \
+            'CONFIG_KPROBES=y' \
+            'CONFIG_OVERLAY_FS=y' \
+            'CONFIG_LTO_CLANG=y' \
+            'CONFIG_IKCONFIG=y' \
+            'CONFIG_IKCONFIG_PROC=y'; do
+            grep -qx "$cfg" dist/extracted-ikconfig.txt || { echo "Missing in ikconfig: $cfg"; exit 1; }
+          done
+
+          mkdir -p /tmp/ak3_verify
+          unzip -q "dist/${{ steps.package.outputs.zip_name }}" -d /tmp/ak3_verify
+          if grep -rnI -E 'PoWeR|KSUN' /tmp/ak3_verify --exclude=CREDITS; then
+            echo "Found unexpected PoWeR/KSUN branding outside CREDITS!"
+            exit 1
+          fi
+          rm -rf /tmp/Image /tmp/ak3_verify
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
