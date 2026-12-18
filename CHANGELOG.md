@@ -37,7 +37,7 @@ Based on `Saikrishna1504/kernel_xiaomi_mt6785_4.19` (`lineage-23.2`, Linux `4.19
   - Added BakaSU/SUSFS v2.4.0 option: `CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y`.
 
 ## 3. Config, Branding & Packaging
-- Added `arch/arm64/configs/spark.config` merged on top of `k85v1_64_k419_defconfig` and `vendor/begonia.config`, setting `CONFIG_LOCALVERSION="-Spark"` (`4.19.325-cip137-st21-Spark`) and all PoWeR scheduler, memory, crypto, networking, WireGuard, IP_SET, F2FS, exFAT, EROFS, OverlayFS, and IKCONFIG options.
+- Added `arch/arm64/configs/spark.config` merged on top of `k85v1_64_k419_defconfig` and `vendor/begonia.config`, setting `CONFIG_LOCALVERSION="-Spark-v4.19-BakaSu-Susfs-NM-DS"` (`4.19.325-cip137-st21-Spark-v4.19-BakaSu-Susfs-NM-DS`, built as `OGxSKY@Spark`) and all PoWeR scheduler, memory, crypto, networking, WireGuard, IP_SET, F2FS, exFAT, EROFS, OverlayFS, and IKCONFIG options.
 - Added `anykernel/anykernel.sh` (based on `osm0sis/AnyKernel3` with `PATCH_VBMETA_FLAG=auto`, `IS_SLOT_DEVICE=0`, `RAMDISK_COMPRESSION=auto`, `BLOCK=/dev/block/platform/bootdevice/by-name/boot`, and Timjosten crDroid/Evolution `initcall_blacklist` handling) and `anykernel/CREDITS`.
 - Added `.github/workflows/build-spark.yml` using TheRagingBeast TRB Clang 18 (`voltageos/clang` `b0fa406b`) + LLD (`LLVM=1 LLVM_IAS=1`) and `aarch64-linux-gnu-` / `arm-linux-gnueabi-`, packaging `Image.gz-dtb` (which already appends `mt6785.dtb` + `begonia.dtbo`) into AnyKernel3 without a separate `dtb` entry and verifying Image strings, extracted `ikconfig`, and AnyKernel3 branding.
 

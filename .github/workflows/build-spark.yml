@@ -66,12 +66,13 @@ jobs:
       - name: Configure Kernel
         working-directory: kernel
         run: |
+          : > .scmversion
           make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 \
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_COMPAT=arm-linux-gnueabi- \
             k85v1_64_k419_defconfig vendor/begonia.config spark.config
-          grep -E '^CONFIG_(LOCALVERSION|KSU|KPROBES|OVERLAY_FS|LTO_CLANG|PSI|F2FS_FS|EROFS_FS|EXFAT_FS|IKCONFIG|WIREGUARD|IP_SET)' out/.config || true
-          grep -q '^CONFIG_LOCALVERSION="-Spark"$' out/.config
+          grep -E '^CONFIG_(LOCALVERSION|KSU|KPROBES|OVERLAY_FS|LTO_CLANG|PSI|F2FS_FS|EROFS_FS|EXFAT_FS|IKCONFIG|WIREGUARD|IP_SET|NOMOUNT)' out/.config || true
+          grep -q '^CONFIG_LOCALVERSION="-Spark-v4.19-BakaSu-Susfs-NM-DS"$' out/.config
           grep -q '^CONFIG_KSU=y$' out/.config
           grep -q '^CONFIG_KSU_SUSFS=y$' out/.config
           grep -q '^CONFIG_KPROBES=y$' out/.config
@@ -79,6 +80,9 @@ jobs:
 
       - name: Build Kernel
         working-directory: kernel
+        env:
+          KBUILD_BUILD_USER: OGxSKY
+          KBUILD_BUILD_HOST: Spark
         run: |
           set -o pipefail
           make -j"$(nproc --all)" O=out \
@@ -134,13 +138,13 @@ jobs:
           grep -iE '(ksu|kernelsu|susfs).*warning:|warning:.*(ksu|kernelsu|susfs)' kernel/build.log || echo "No KSU/SUSFS warnings found."
 
           gzip -dc kernel/out/arch/arm64/boot/Image.gz > /tmp/Image
-          strings /tmp/Image | grep -m1 -E 'Linux version .*-Spark'
+          strings /tmp/Image | grep -m1 -E 'Linux version .*-Spark-v4\.19-BakaSu-Susfs-NM-DS'
           strings /tmp/Image | grep -m1 -i 'susfs'
           strings /tmp/Image | grep -m1 -i 'KernelSU\|BakaSU'
 
           kernel/scripts/extract-ikconfig /tmp/Image > dist/extracted-ikconfig.txt
           for cfg in \
-            'CONFIG_LOCALVERSION="-Spark"' \
+            'CONFIG_LOCALVERSION="-Spark-v4.19-BakaSu-Susfs-NM-DS"' \
             'CONFIG_KSU=y' \
             'CONFIG_KSU_SUSFS=y' \
             'CONFIG_KSU_SUSFS_SUS_PATH=y' \
