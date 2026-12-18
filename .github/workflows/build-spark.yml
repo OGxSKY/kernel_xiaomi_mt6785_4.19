@@ -51,10 +51,11 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
-      - name: Ensure Full BakaSU Submodule History
+      - name: Ensure Full Submodule History
         working-directory: kernel
         run: |
           git -C KernelSU fetch --unshallow || true
+          git -C NoMount fetch --unshallow || true
           which clang ld.lld
           clang --version | grep -q "18\."
           clang --version
