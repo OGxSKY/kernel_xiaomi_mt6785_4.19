@@ -17,7 +17,7 @@ Based on `Saikrishna1504/kernel_xiaomi_mt6785_4.19` (`lineage-23.2`, Linux `4.19
     - `fs/proc/cmdline.c` (replaces 5.10's `fs/proc/bootconfig.c`): wired `susfs_spoof_cmdline_or_bootconfig` into `cmdline_proc_show` alongside `CONFIG_PROC_BEGONIA_CMDLINE`.
     - `fs/proc/base.c`: added `SUSFS_IS_INODE_SUS_MAP` filtering in both VMA passes of `proc_map_files_readdir`.
     - `fs/proc/fd.c`: adapted `seq_show` SUS_KSTAT / SUS_MOUNT spoofing to 4.19's `pos`/`flags`/`mnt_id` output format.
-    - `fs/proc/task_mmu.c`: adapted `show_smap`, `show_smaps_rollup`, and `pagemap_read` SUS_MAP checks to 4.19's 2-argument `smap_gather_stats`.
+    - `fs/proc/task_mmu.c`: adapted `show_map_vma` (`VMA_PAD_START(vma)` -> `vma->vm_end`), `show_smap`, `show_smaps_rollup`, and `pagemap_read` SUS_MAP/OPEN_REDIRECT checks to 4.19's 2-argument `smap_gather_stats`.
     - `fs/namei.c`: added `nameidata.state`, `lookup_fast`, `__lookup_slow`, `walk_component`, `link_path_walk`, `lookup_last`, `lookup_open`, `do_last` (4.19 equivalent of `open_last_lookups`), and `path_openat` `OPEN_REDIRECT` handling (re-allocating `struct file` safely after `do_last` opens the initial path).
     - `fs/namespace.c`: adapted `susfs_alloc_unshare_ksu_vfsmnt` and `susfs_alloc_non_unshare_ksu_vfsmnt` to 4.19's `struct mount` (`mnt.data = NULL`, `init_fs_pin(&mnt->mnt_umount, drop_mountpoint)`, no `mnt_stuck_children`), plus `vfs_create_mount`, `clone_mnt`, and `copy_mnt_ns`.
     - `fs/readdir.c`: adapted `fillonedir`, `filldir`, `filldir64`, `compat_fillonedir`, and `compat_filldir` SUS_PATH filtering to 4.19's `access_ok` layout.
