@@ -246,8 +246,69 @@ static int mtk_usb_extcon_psy_init(struct mtk_extcon_info *extcon)
 }
 
 #if defined ADAPT_CHARGER_V1
+#include <linux/alarmtimer.h>
 #include <mt-plat/v1/charger_class.h>
 static struct charger_device *primary_charger;
+static struct charger_device *secondary_charger;
+#if defined(CONFIG_MTK_GAUGE_VERSION) && (CONFIG_MTK_GAUGE_VERSION == 30)
+static struct alarm otg_wdt_timer;
+static struct workqueue_struct *otg_boost_wq;
+static struct work_struct otg_kick_work;
+static bool otg_polling_enabled;
+static bool otg_boost_init_done;
+
+static void usbotg_alarm_start_timer(void)
+{
+	ktime_t ktime = ktime_add(ktime_get_boottime(), ms_to_ktime(30000));
+
+	alarm_start(&otg_wdt_timer, ktime);
+}
+
+static void enable_boost_polling(bool poll_en)
+{
+	if (!otg_boost_init_done)
+		return;
+
+	if (poll_en) {
+		otg_polling_enabled = true;
+		usbotg_alarm_start_timer();
+	} else {
+		otg_polling_enabled = false;
+		alarm_try_to_cancel(&otg_wdt_timer);
+	}
+}
+
+static void usbotg_boost_kick_work(struct work_struct *work)
+{
+	if (primary_charger)
+		charger_dev_kick_wdt(primary_charger);
+
+	if (otg_polling_enabled)
+		usbotg_alarm_start_timer();
+}
+
+static enum alarmtimer_restart usbotg_alarm_timer_func(struct alarm *alarm,
+						       ktime_t now)
+{
+	if (otg_boost_wq)
+		queue_work(otg_boost_wq, &otg_kick_work);
+
+	return ALARMTIMER_NORESTART;
+}
+
+static void usbotg_boost_init(void)
+{
+	if (otg_boost_init_done)
+		return;
+
+	alarm_init(&otg_wdt_timer, ALARM_BOOTTIME, usbotg_alarm_timer_func);
+	otg_boost_wq = create_singlethread_workqueue("otg_boost_wq");
+	if (otg_boost_wq) {
+		INIT_WORK(&otg_kick_work, usbotg_boost_kick_work);
+		otg_boost_init_done = true;
+	}
+}
+#endif
 
 static int mtk_usb_extcon_set_vbus_v1(bool is_on) {
 	if (!primary_charger) {
@@ -257,32 +318,35 @@ static int mtk_usb_extcon_set_vbus_v1(bool is_on) {
 			return -ENODEV;
 		}
 	}
+	if (!secondary_charger)
+		secondary_charger = get_charger_by_name("secondary_chg");
+
 #if defined(CONFIG_MTK_GAUGE_VERSION) && (CONFIG_MTK_GAUGE_VERSION == 30)
+	usbotg_boost_init();
 	pr_info("%s: is_on=%d\n", __func__, is_on);
 	if (is_on) {
+		if (secondary_charger)
+			charger_dev_enable_otg(secondary_charger, true);
 		charger_dev_enable_otg(primary_charger, true);
-		charger_dev_set_boost_current_limit(primary_charger,
-			500000);
-		#if 0
-		{// # workaround
-			charger_dev_kick_wdt(primary_charger);
-			enable_boost_polling(true);
-		}
-		#endif
+		charger_dev_set_boost_current_limit(primary_charger, 1800000);
+		charger_dev_kick_wdt(primary_charger);
+		enable_boost_polling(true);
 	} else {
 		charger_dev_enable_otg(primary_charger, false);
-		#if 0
-			//# workaround
-			enable_boost_polling(false);
-		#endif
+		if (secondary_charger)
+			charger_dev_enable_otg(secondary_charger, false);
+		enable_boost_polling(false);
 	}
 #else
 	if (is_on) {
+		if (secondary_charger)
+			charger_dev_enable_otg(secondary_charger, true);
 		charger_dev_enable_otg(primary_charger, true);
-		charger_dev_set_boost_current_limit(primary_charger,
-			500000);
+		charger_dev_set_boost_current_limit(primary_charger, 1800000);
 	} else {
 		charger_dev_enable_otg(primary_charger, false);
+		if (secondary_charger)
+			charger_dev_enable_otg(secondary_charger, false);
 	}
 #endif
 		return 0;
