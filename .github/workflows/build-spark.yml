@@ -170,7 +170,9 @@ jobs:
             'CONFIG_MACVLAN=y' \
             'CONFIG_LTO_CLANG=y' \
             'CONFIG_IKCONFIG=y' \
-            'CONFIG_IKCONFIG_PROC=y'; do
+            'CONFIG_IKCONFIG_PROC=y' \
+            'CONFIG_AX_DRAGONITE=y' \
+            '# CONFIG_MODULE_FORCE_LOAD is not set'; do
             grep -qx "$cfg" dist/extracted-ikconfig.txt || { echo "Missing in ikconfig: $cfg"; exit 1; }
           done
 

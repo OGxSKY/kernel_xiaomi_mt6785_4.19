@@ -11,5 +11,7 @@ Spark 4.19 BakaSU-SUSFS - Credits & Upstream Authors
   simonpunk (https://gitlab.com/simonpunk/susfs4ksu)
 - AnyKernel3:
   osm0sis (https://github.com/osm0sis/AnyKernel3)
+- AxDragonite (in-tree thread affinity driver):
+  AxionAOSP (https://github.com/AxionAOSP/android_device_axion_common)
 - Spark 4.19 BakaSU-SUSFS Integration & Packaging:
   OGxSKY (https://github.com/OGxSKY/kernel_xiaomi_mt6785_4.19)

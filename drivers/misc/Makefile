@@ -62,3 +62,4 @@ obj-$(CONFIG_UID_SYS_STATS)	+= uid_sys_stats.o
 obj-y				+= mediatek/
 
 obj-$(CONFIG_SIMTRAY_STATUS)	+= simtray.o
+obj-$(CONFIG_AX_DRAGONITE)	+= ax_dragonite/

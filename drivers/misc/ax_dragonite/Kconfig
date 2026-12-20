@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config AX_DRAGONITE
+	bool "AxionOS AxDragonite thread affinity subsystem"
+	depends on PROC_FS
+	default n
+	help
+	  Built-in support for AxionOS AxDragonite named thread affinity proc
+	  interfaces (/proc/ax_named_thread_affinity and /proc/ax_dragonite).
+	  Prevents ABI mismatch crashes from out-of-tree prebuilt modules.
