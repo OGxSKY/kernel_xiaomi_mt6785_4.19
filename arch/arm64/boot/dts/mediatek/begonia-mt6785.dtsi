@@ -148,6 +148,8 @@ this file is only for attribution of begonia
 &charger {
 	algorithm_name = "DualSwitchCharging";
 
+	battery_cv = <4390000>;
+	max_charger_voltage = <10500000>;
 	set_cap_delay = <10>;
 	enable_sw_jeita;
 	ac_charger_input_current = <2000000>;

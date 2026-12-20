@@ -26,6 +26,9 @@
 
 #include <dt-bindings/iio/mt635x-auxadc.h>
 #include <mt-plat/aee.h>
+#if defined(CONFIG_MTK_GAUGE_VERSION) && (CONFIG_MTK_GAUGE_VERSION == 30)
+#include <mt-plat/v1/mtk_battery.h>
+#endif
 
 #define AUXADC_DEBUG			1
 #define AUXADC_RDY_BIT			BIT(15)
@@ -418,6 +421,7 @@ static inline int auxadc_conv_imp_vbat(struct mt635x_auxadc_device *adc_dev)
 	return vbat;
 }
 
+#if !defined(CONFIG_MTK_GAUGE_VERSION) || (CONFIG_MTK_GAUGE_VERSION != 30)
 static struct power_supply *get_mtk_gauge_psy(void)
 {
 	static struct power_supply *psy;
@@ -438,9 +442,14 @@ static struct power_supply *get_mtk_gauge_psy(void)
 		return psy; /* gauge enabled */
 	return NULL;
 }
+#endif
 
 static int auxadc_get_imp_ibat(struct mt635x_auxadc_device *adc_dev)
 {
+#if defined(CONFIG_MTK_GAUGE_VERSION) && (CONFIG_MTK_GAUGE_VERSION == 30)
+	/* v1 GM30 returns positive for charge; IMP expects positive for discharge */
+	return -battery_get_bat_current();
+#else
 	struct power_supply *psy;
 	union power_supply_propval prop;
 	int ret;
@@ -455,6 +464,7 @@ static int auxadc_get_imp_ibat(struct mt635x_auxadc_device *adc_dev)
 	if (!ret)
 		return prop.intval;
 	return 0;
+#endif
 }
 
 /* Using non-sleep delay time for polling IRQ status before suspend */
@@ -1071,10 +1081,12 @@ static int auxadc_cali_imix_r(struct mt635x_auxadc_device *dev)
 		pr_info("%s NULL adc_dev, skip\n",
 			__func__);
 		return -EINVAL;
+#if !defined(CONFIG_MTK_GAUGE_VERSION) || (CONFIG_MTK_GAUGE_VERSION != 30)
 	} else if (!get_mtk_gauge_psy()) {
 		pr_info("%s gauge disabled, skip\n",
 			__func__);
 		return -ENODEV;
+#endif
 	} else if (cur_uisoc < 0 ||
 		   cur_uisoc == pre_uisoc) {
 		pr_info("%s pre_SOC=%d SOC=%d, skip\n",
